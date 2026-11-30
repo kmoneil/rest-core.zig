@@ -222,7 +222,7 @@ fn checked(catalog: []const u8, files: []const [2][]const u8) ![]const u8 {
     var tmp = std.testing.tmpDir(.{ .iterate = true });
     defer tmp.cleanup();
     for (files) |f| {
-        if (std.fs.path.dirname(f[0])) |d| try tmp.dir.createDirPath(io, d);
+        if (std.Io.Dir.path.dirname(f[0])) |d| try tmp.dir.createDirPath(io, d);
         try tmp.dir.writeFile(io, .{ .sub_path = f[0], .data = f[1] });
     }
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);

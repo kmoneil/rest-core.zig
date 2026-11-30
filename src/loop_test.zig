@@ -834,7 +834,7 @@ test "pathOnOrigin: agrees with std.Uri on every combination of scheme, host, us
     var buf: [128]u8 = undefined;
     var accepted: usize = 0;
     for (schemes) |scheme| for (hosts) |host| for (users) |user| for (ports) |port| for (paths) |path| {
-        const url = try std.fmt.bufPrint(&buf, "{s}://{s}{s}{s}{s}", .{ scheme, user, host, port, path });
+        const url = try std.mem.print(&buf, "{s}://{s}{s}{s}{s}", .{ scheme, user, host, port, path });
         if (try agreesWithUri(base, url, path)) accepted += 1;
     };
     // https or HTTPS, either host case, no userinfo, the three spellings of
@@ -1105,7 +1105,7 @@ test "signer: never asked for an unauthenticated engine, and its failure is the 
     e.unauthenticated = false;
     try testing.expectError(error.TokenUnavailable, e.execute(&h.arena, .{ .method = .GET, .path = "/c/blob" }));
     try testing.expectEqual(1, h.fake.requests.items.len);
-    try testing.expect(std.mem.indexOf(u8, h.diag.message(), "the signer failed") != null);
+    try testing.expect(std.mem.find(u8, h.diag.message(), "the signer failed") != null);
 }
 
 /// AWS SigV4 for S3, as Amazon's worked examples sign (its documented
@@ -1169,7 +1169,7 @@ const SigV4 = struct {
         const w = &canonical.writer;
         try w.print("{s}\n", .{@tagName(attempt.method)});
         for (path) |c| {
-            if (std.ascii.isAlphanumeric(c) or std.mem.indexOfScalar(u8, "-_.~/", c) != null) try w.writeByte(c) else try w.print("%{X:0>2}", .{c});
+            if (std.ascii.isAlphanumeric(c) or std.mem.findScalar(u8, "-_.~/", c) != null) try w.writeByte(c) else try w.print("%{X:0>2}", .{c});
         }
         try w.writeAll("\n\n");
         for (order) |i| try w.print("{s}:{s}\n", .{ names.items[i], values.items[i] });
@@ -1364,7 +1364,7 @@ fn retryPolicyProperty(_: void, input: []const u8) !void {
         3 => r: {
             const seconds = g.intRange(u8, 0, 12);
             delays[i] = @as(u32, seconds) * 1000;
-            headers[i] = .{.{ .name = "Retry-After", .value = std.fmt.bufPrint(&texts[i], "{d}", .{seconds}) catch unreachable }};
+            headers[i] = .{.{ .name = "Retry-After", .value = std.mem.print(&texts[i], "{d}", .{seconds}) catch unreachable }};
             break :r .{ .respond = .{ .status = g.pick(u16, &.{ 429, 503 }), .headers = &headers[i], .body = "{}" } };
         },
         4 => unauthorized,

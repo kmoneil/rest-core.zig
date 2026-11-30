@@ -903,7 +903,7 @@ pub const ScriptedServer = struct {
     /// `http://` and the address the server is bound to, with `path` after
     /// it, written into `buf`.
     pub fn url(s: *const ScriptedServer, buf: []u8, path: []const u8) []const u8 {
-        return std.fmt.bufPrint(buf, "http://{f}{s}", .{ s.server.socket.address, path }) catch
+        return std.mem.print(buf, "http://{f}{s}", .{ s.server.socket.address, path }) catch
             @panic("ScriptedServer.url: the buffer is too small for the URL");
     }
 
@@ -2454,7 +2454,7 @@ test "FakeTransport refuses what HttpTransport refuses, before it records or ans
     defer arena.deinit();
 
     var port_buf: [8]u8 = undefined;
-    const port = try std.fmt.bufPrint(&port_buf, "{d}", .{server.port});
+    const port = try std.mem.print(&port_buf, "{d}", .{server.port});
     for (rows) |row| {
         const url = try std.mem.replaceOwned(u8, arena.allocator(), row.url, "PORT", port);
         const req: Request = .{
@@ -2556,7 +2556,7 @@ test "FaultTransport over HttpTransport: a download stops partway with the head 
     const body_len = 300 * 1024;
     const reply = try gpa.alloc(u8, 128 + body_len);
     defer gpa.free(reply);
-    const head_text = try std.fmt.bufPrint(reply, "HTTP/1.1 200 OK\r\nx-goog-generation: 9\r\nContent-Length: {d}\r\n\r\n", .{body_len});
+    const head_text = try std.mem.print(reply, "HTTP/1.1 200 OK\r\nx-goog-generation: 9\r\nContent-Length: {d}\r\n\r\n", .{body_len});
     const payload = reply[head_text.len .. head_text.len + body_len];
     for (payload, 0..) |*b, i| b.* = @intCast(i % 251);
 

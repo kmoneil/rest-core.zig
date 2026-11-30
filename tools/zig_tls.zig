@@ -186,7 +186,7 @@ fn writeOrCheck(io: Io, arena: std.mem.Allocator, comptime file: File, write: bo
         },
         error.OutOfMemory => |e| return e,
     };
-    const path = try std.fs.path.join(arena, &.{ dir, file.name });
+    const path = try std.Io.Dir.path.join(arena, &.{ dir, file.name });
     if (write) {
         try cwd.writeFile(io, .{ .sub_path = path, .data = want });
         std.debug.print("zig-tls: wrote {s} from Zig {s}\n", .{ path, builtin.zig_version_string });

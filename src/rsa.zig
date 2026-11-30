@@ -1007,7 +1007,7 @@ fn withPart(index: usize, value: []const u8, der_buf: []u8, pem_buf: []u8) ![]co
     try writeIntegers(&w, &parts);
     var b64_buf: [8192]u8 = undefined;
     const encoded = std.base64.standard.Encoder.encode(&b64_buf, w.buffered());
-    return std.fmt.bufPrint(pem_buf, "-----BEGIN RSA PRIVATE KEY-----\n{s}\n-----END RSA PRIVATE KEY-----\n", .{encoded});
+    return std.mem.print(pem_buf, "-----BEGIN RSA PRIVATE KEY-----\n{s}\n-----END RSA PRIVATE KEY-----\n", .{encoded});
 }
 
 test "rsa: parsePemInto reads the key parsePem does, and a refused one leaves nothing secret" {
@@ -1037,7 +1037,7 @@ test "rsa: a key too big to hold is UnsupportedKey, not InvalidPrivateKey" {
     var b64: [std.base64.standard.Encoder.calcSize(der.len)]u8 = undefined;
     const encoded = std.base64.standard.Encoder.encode(&b64, &der);
     var pem: [8192]u8 = undefined;
-    const text = try std.fmt.bufPrint(&pem, "-----BEGIN PRIVATE KEY-----\n{s}\n-----END PRIVATE KEY-----\n", .{encoded});
+    const text = try std.mem.print(&pem, "-----BEGIN PRIVATE KEY-----\n{s}\n-----END PRIVATE KEY-----\n", .{encoded});
     try testing.expectError(error.UnsupportedKey, parsePem(text));
 }
 
@@ -1309,7 +1309,7 @@ fn wrappedProperty(_: void, input: []const u8) !void {
     var b64_buf: [512]u8 = undefined;
     const encoded = std.base64.standard.Encoder.encode(&b64_buf, input[0..@min(input.len, 384)]);
     var pem_buf: [1024]u8 = undefined;
-    const pem = std.fmt.bufPrint(&pem_buf, "-----BEGIN PRIVATE KEY-----\n{s}\n-----END PRIVATE KEY-----", .{encoded}) catch unreachable;
+    const pem = std.mem.print(&pem_buf, "-----BEGIN PRIVATE KEY-----\n{s}\n-----END PRIVATE KEY-----", .{encoded}) catch unreachable;
     var key = parsePem(pem) catch return;
     key.deinit();
 }

@@ -29,7 +29,7 @@ fn run(io: Io, dir: Io.Dir, argv: []const []const u8) !void {
 }
 
 fn fileName(buf: []u8, name: []const u8, ext: []const u8) ![]const u8 {
-    return std.fmt.bufPrint(buf, "{s}.{s}", .{ name, ext });
+    return std.mem.print(buf, "{s}.{s}", .{ name, ext });
 }
 
 /// A certificate to make: `name.pem`, its key in `name.key`, signed by
@@ -114,7 +114,7 @@ const Server = struct {
         var key: [32]u8 = undefined;
         var argv: std.ArrayList([]const u8) = .empty;
         defer argv.deinit(gpa);
-        try argv.appendSlice(gpa, &.{ "openssl", "s_server", "-accept", try std.fmt.bufPrint(&port_text, "{d}", .{port}), "-cert", try fileName(&pem, o.cert, "pem"), "-key", try fileName(&key, o.cert, "key"), "-HTTP", "-quiet" });
+        try argv.appendSlice(gpa, &.{ "openssl", "s_server", "-accept", try std.mem.print(&port_text, "{d}", .{port}), "-cert", try fileName(&pem, o.cert, "pem"), "-key", try fileName(&key, o.cert, "key"), "-HTTP", "-quiet" });
         if (o.chain) |chain| try argv.appendSlice(gpa, &.{ "-cert_chain", chain });
         try argv.appendSlice(gpa, o.extra);
         var name: [32]u8 = undefined;
@@ -135,7 +135,7 @@ const Server = struct {
     }
 
     fn logName(buf: []u8, port: u16) ![]const u8 {
-        return std.fmt.bufPrint(buf, "s_server-{d}.log", .{port});
+        return std.mem.print(buf, "s_server-{d}.log", .{port});
     }
 
     /// What s_server wrote to stderr, for a test that failed.
@@ -150,7 +150,7 @@ const Server = struct {
     }
 
     fn url(s: *const Server, buf: []u8, host: []const u8, path: []const u8) []const u8 {
-        return std.fmt.bufPrint(buf, "https://{s}:{d}{s}", .{ host, s.port, path }) catch unreachable;
+        return std.mem.print(buf, "https://{s}:{d}{s}", .{ host, s.port, path }) catch unreachable;
     }
 };
 

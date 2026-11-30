@@ -1,21 +1,23 @@
 # From dateparsa .github/actions/vet-tools/action.yml, zigvet moved to v0.26.1.
-# zigvet and gnarl on the PATH, for `zig build test`, which runs both
-# (build.zig's lint and complexity steps), on every runner the tests run on.
+# zigvet, gnarl and zigdep on the PATH, for `zig build test`, which runs
+# them (build.zig's lint, complexity and zigdep steps), on every runner the
+# tests run on. zigdep has no Windows release yet (zigdep/t39), so it is
+# left off Windows, where build.zig's test leaves its step out.
 #
 # gnarl is the release complexity.zon's `.gnarl` names, so its version
-# lives in one place; zigvet's is pinned below. Each binary is checked
-# against a digest written here rather than one fetched beside it, so a
-# release asset replaced later cannot change what CI runs. To move to a
-# new release: change the version (for gnarl, `.gnarl` in complexity.zon,
-# and run `gnarl --update-baseline .` with it), and add its four digests
-# below from that release's SHA256SUMS. A version with no digests here
-# fails the job, naming what is missing.
-name: Install zigvet and gnarl
-description: Put the pinned zigvet and gnarl releases on the PATH, each checked against its digest
+# lives in one place; zigvet's and zigdep's are pinned below. Each binary
+# is checked against a digest written here rather than one fetched beside
+# it, so a release asset replaced later cannot change what CI runs. To
+# move to a new release: change the version (for gnarl, `.gnarl` in
+# complexity.zon, and run `gnarl --update-baseline .` with it), and add
+# its digests below from that release's SHA256SUMS. A version with no
+# digests here fails the job, naming what is missing.
+name: Install zigvet, gnarl and zigdep
+description: Put the pinned zigvet, gnarl and zigdep releases on the PATH, each checked against its digest
 runs:
   using: composite
   steps:
-    - name: Install zigvet and gnarl
+    - name: Install zigvet, gnarl and zigdep
       shell: bash
       run: |
         set -euo pipefail
@@ -24,13 +26,14 @@ runs:
           macOS-ARM64) platform=darwin-arm64 exe= ;;
           macOS-X64) platform=darwin-amd64 exe= ;;
           Windows-X64) platform=windows-amd64 exe=.exe ;;
-          *) echo "::error::no zigvet or gnarl release for $RUNNER_OS $RUNNER_ARCH"; exit 1 ;;
+          *) echo "::error::no zigvet, gnarl or zigdep release for $RUNNER_OS $RUNNER_ARCH"; exit 1 ;;
         esac
         if command -v sha256sum > /dev/null; then sum=sha256sum; else sum="shasum -a 256"; fi
         dir="$RUNNER_TEMP/vet-tools"
         mkdir -p "$dir"
 
         zigvet_version=v0.26.1
+        zigdep_version=v0.2.0
         gnarl_version="v$(sed -n 's/.*\.gnarl = "\([^"]*\)".*/\1/p' complexity.zon)"
         if [ "$gnarl_version" = v ]; then
           echo "::error::complexity.zon names no .gnarl release"
@@ -49,6 +52,9 @@ runs:
             gnarl-v0.10.1-darwin-arm64) want=8fe95c8dd1620276f4d532863b80e4477992897b02f79f161640bdaf9ad226d1 ;;
             gnarl-v0.10.1-darwin-amd64) want=843d4113424c3ee81a85831a0485bacbc9d7ea09c78149be795753113c6c3187 ;;
             gnarl-v0.10.1-windows-amd64) want=6e738b8d0eb014dd9104e02ae8963b680068cfd5cd285c06554832d49c038da1 ;;
+            zigdep-v0.2.0-linux-amd64) want=deaffbc3ccbac184835af3d839c736aec0bf1a120dbd663e4783dc1e26784ff0 ;;
+            zigdep-v0.2.0-darwin-arm64) want=ff1c5008988e4062f3cbcfb654793f3a9fab71e753db5fb7bcf00dfaa304694f ;;
+            zigdep-v0.2.0-darwin-amd64) want=f80e99c67d9f2a75dba17b39f58a35af1d2dc38272def4b4100b7c6fa9364224 ;;
           esac
           if [ -z "$want" ]; then
             echo "::error::no digest pinned for $name $version $platform in .github/actions/vet-tools/action.yml; add it from that release's SHA256SUMS"
@@ -69,5 +75,6 @@ runs:
         }
         install zigvet "$zigvet_version"
         install gnarl "$gnarl_version"
+        if [ "$RUNNER_OS" != Windows ]; then install zigdep "$zigdep_version"; fi
 
         if [ "$RUNNER_OS" = Windows ]; then cygpath -w "$dir"; else echo "$dir"; fi >> "$GITHUB_PATH"

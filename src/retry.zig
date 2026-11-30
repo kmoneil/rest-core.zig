@@ -32,7 +32,7 @@ pub const RetryPolicy = struct {
         const exponent: f64 = @floatFromInt(@max(retry, 1) - 1);
         // At least `initial_backoff_ms`, possibly +inf, never NaN.
         const cap = @as(f64, @floatFromInt(p.initial_backoff_ms)) * std.math.pow(f64, multiplier, exponent);
-        return if (cap < @as(f64, @floatFromInt(p.max_backoff_ms))) @intFromFloat(cap) else p.max_backoff_ms;
+        return if (cap < @as(f64, @floatFromInt(p.max_backoff_ms))) @trunc(cap) else p.max_backoff_ms;
     }
 
     /// Full jitter: a wait in `[0, backoffCapMs(retry)]`, chosen by `entropy`,

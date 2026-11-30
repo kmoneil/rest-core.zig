@@ -103,7 +103,7 @@ test "security: CWE-409 a gzip body that expands past the limit is refused" {
     const bomb = compressed.written();
     // 8 MiB of zeros is a few kilobytes on the wire.
     try testing.expect(bomb.len < 64 << 10);
-    const reply = try std.fmt.allocPrint(testing.allocator, "HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Length: {d}\r\n\r\n{s}", .{ bomb.len, bomb });
+    const reply = try testing.allocator.print("HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Length: {d}\r\n\r\n{s}", .{ bomb.len, bomb });
     defer testing.allocator.free(reply);
     var seen: usize = 0;
     // The limit counts the decoded bytes, not the bytes on the wire.
@@ -122,7 +122,7 @@ test "security: CWE-354 a compressed body that does not match its own trailer is
     // as a good body.
     const body = compressed.written();
     body[body.len - 8] ^= 0x01;
-    const reply = try std.fmt.allocPrint(testing.allocator, "HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Length: {d}\r\n\r\n{s}", .{ body.len, body });
+    const reply = try testing.allocator.print("HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Length: {d}\r\n\r\n{s}", .{ body.len, body });
     defer testing.allocator.free(reply);
     var seen: usize = 0;
     try testing.expectError(error.HttpProtocolError, getOnce(reply, 1 << 20, &seen));
@@ -228,7 +228,7 @@ test "security: CWE-200 a redirect is never followed, so the token stays with it
     var serving_elsewhere = try io.concurrent(ScriptedServer.run, .{ &elsewhere, io });
     defer _ = serving_elsewhere.cancel(io) catch {};
     var target_buf: [128]u8 = undefined;
-    const reply = try std.fmt.allocPrint(testing.allocator, "HTTP/1.1 302 Found\r\nLocation: {s}\r\nContent-Length: 0\r\n\r\n", .{elsewhere.url(&target_buf, "/steal")});
+    const reply = try testing.allocator.print("HTTP/1.1 302 Found\r\nLocation: {s}\r\nContent-Length: 0\r\n\r\n", .{elsewhere.url(&target_buf, "/steal")});
     defer testing.allocator.free(reply);
     var server: ScriptedServer = try .start(io, &.{reply});
     defer server.deinit(io);

@@ -122,7 +122,7 @@ fn checkTree(io: Io, arena: Allocator, root: Io.Dir, dirs: []const []const u8, c
         while (try walker.next(io)) |entry| {
             if (entry.kind != .file or !std.mem.endsWith(u8, entry.path, ".zig")) continue;
             // With `/` on every OS, as reports and the tests name files.
-            const path = try std.fmt.allocPrint(arena, "{s}/{s}", .{ dir_path, entry.path });
+            const path = try arena.print("{s}/{s}", .{ dir_path, entry.path });
             std.mem.replaceScalar(u8, path, '\\', '/');
             const text = try root.readFileAlloc(io, path, arena, .limited(16 << 20));
             const first = text[0 .. std.mem.findScalar(u8, text, '\n') orelse text.len];
@@ -151,7 +151,7 @@ fn gitLog(ctx: *anyopaque, arena: Allocator, checkout: []const u8, commit: []con
     // A missing checkout would read as a commit git does not know.
     var dir = Io.Dir.cwd().openDir(io.*, checkout, .{}) catch return error.NoCheckout;
     dir.close(io.*);
-    const range = try std.fmt.allocPrint(arena, "{s}..HEAD", .{commit});
+    const range = try arena.print("{s}..HEAD", .{commit});
     const result = try std.process.run(arena, io.*, .{ .argv = &.{ "git", "-C", checkout, "log", "--oneline", range, "--", path } });
     switch (result.term) {
         .exited => |code| if (code != 0) return error.UnknownCommit,
@@ -208,7 +208,7 @@ fn checkedTree(files: []const [2][]const u8, fake: *FakeLog, checkouts: []const 
     var tmp = std.testing.tmpDir(.{ .iterate = true });
     defer tmp.cleanup();
     for (files) |f| {
-        if (std.fs.path.dirname(f[0])) |d| try tmp.dir.createDirPath(io, d);
+        if (std.Io.Dir.path.dirname(f[0])) |d| try tmp.dir.createDirPath(io, d);
         try tmp.dir.writeFile(io, .{ .sub_path = f[0], .data = f[1] });
     }
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);

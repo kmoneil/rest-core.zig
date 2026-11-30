@@ -171,7 +171,7 @@ pub const Params = struct {
     /// Appends `name=` and `value` in decimal.
     pub fn addInt(self: *Params, name: []const u8, value: u64) Writer.Error!void {
         var buf: [20]u8 = undefined;
-        return self.add(name, std.fmt.bufPrint(&buf, "{d}", .{value}) catch unreachable);
+        return self.add(name, std.mem.print(&buf, "{d}", .{value}) catch unreachable);
     }
 
     /// `addInt`, unless the value is 0, which every API here reads as "let

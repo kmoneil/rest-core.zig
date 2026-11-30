@@ -214,13 +214,13 @@ fn dateProperty(_: void, input: []const u8) !void {
     const hh = @divFloor(secs, 3600);
     const mm = @divFloor(@mod(secs, 3600), 60);
     const ss = @mod(secs, 60);
-    const imf = std.fmt.bufPrint(&buf, "{s}, {d:0>2} {s} {d:0>4} {d:0>2}:{d:0>2}:{d:0>2} GMT", .{ day_names[weekday], @as(u64, @intCast(c.day)), months[@intCast(c.month - 1)], @as(u64, @intCast(c.year)), @as(u64, @intCast(hh)), @as(u64, @intCast(mm)), @as(u64, @intCast(ss)) }) catch unreachable;
+    const imf = std.mem.print(&buf, "{s}, {d:0>2} {s} {d:0>4} {d:0>2}:{d:0>2}:{d:0>2} GMT", .{ day_names[weekday], @as(u64, @intCast(c.day)), months[@intCast(c.month - 1)], @as(u64, @intCast(c.year)), @as(u64, @intCast(hh)), @as(u64, @intCast(mm)), @as(u64, @intCast(ss)) }) catch unreachable;
     try testing.expectEqual(t, unixSeconds(imf).?);
     var buf2: [64]u8 = undefined;
-    const rfc850 = std.fmt.bufPrint(&buf2, "{s}, {d:0>2}-{s}-{d:0>2} {d:0>2}:{d:0>2}:{d:0>2} GMT", .{ long_day_names[weekday], @as(u64, @intCast(c.day)), months[@intCast(c.month - 1)], @as(u64, @intCast(@mod(c.year, 100))), @as(u64, @intCast(hh)), @as(u64, @intCast(mm)), @as(u64, @intCast(ss)) }) catch unreachable;
+    const rfc850 = std.mem.print(&buf2, "{s}, {d:0>2}-{s}-{d:0>2} {d:0>2}:{d:0>2}:{d:0>2} GMT", .{ long_day_names[weekday], @as(u64, @intCast(c.day)), months[@intCast(c.month - 1)], @as(u64, @intCast(@mod(c.year, 100))), @as(u64, @intCast(hh)), @as(u64, @intCast(mm)), @as(u64, @intCast(ss)) }) catch unreachable;
     try testing.expectEqual(t, unixSeconds(rfc850).?);
     var buf3: [64]u8 = undefined;
-    const asc = std.fmt.bufPrint(&buf3, "{s} {s} {d: >2} {d:0>2}:{d:0>2}:{d:0>2} {d:0>4}", .{ day_names[weekday], months[@intCast(c.month - 1)], @as(u64, @intCast(c.day)), @as(u64, @intCast(hh)), @as(u64, @intCast(mm)), @as(u64, @intCast(ss)), @as(u64, @intCast(c.year)) }) catch unreachable;
+    const asc = std.mem.print(&buf3, "{s} {s} {d: >2} {d:0>2}:{d:0>2}:{d:0>2} {d:0>4}", .{ day_names[weekday], months[@intCast(c.month - 1)], @as(u64, @intCast(c.day)), @as(u64, @intCast(hh)), @as(u64, @intCast(mm)), @as(u64, @intCast(ss)), @as(u64, @intCast(c.year)) }) catch unreachable;
     try testing.expectEqual(t, unixSeconds(asc).?);
     _ = unixSeconds(g.rest());
 }

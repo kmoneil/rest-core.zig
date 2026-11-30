@@ -1535,14 +1535,14 @@ test "HttpTransport reaches IPv6 literal hosts, as an emulator at [::1]:8085" {
     // ScriptedServer.url writes the address it is bound to, brackets and all.
     const url = server.url(&buf, "/v1/x");
     var want: [64]u8 = undefined;
-    try testing.expectEqualStrings(try std.fmt.bufPrint(&want, "http://[::1]:{d}/v1/x", .{server.port}), url);
+    try testing.expectEqualStrings(try std.mem.print(&want, "http://[::1]:{d}/v1/x", .{server.port}), url);
     try testing.expectEqualStrings("{}", (try ht.transport().send(.{ .method = .GET, .url = url }, arena.allocator())).body);
     try testing.expectEqualStrings("[]", (try ht.transport().send(.{ .method = .GET, .url = url }, arena.allocator())).body);
     try serving.await(io);
     // The pooled connection was reused, and the Host header keeps the brackets.
     try testing.expectEqual(1, server.connections);
     var host_line: [64]u8 = undefined;
-    try expectHeader(server.request(0), try std.fmt.bufPrint(&host_line, "host: [::1]:{d}\r\n", .{server.port}));
+    try expectHeader(server.request(0), try std.mem.print(&host_line, "host: [::1]:{d}\r\n", .{server.port}));
 }
 
 test "ipv6Literal" {
@@ -1910,7 +1910,7 @@ test "HttpTransport refuses a compressed body that does not match its trailer, b
         const bad = try arena.dupe(u8, spoil.body);
         bad[spoil.at] ^= 0xff;
         for ([_]bool{ false, true }) |streamed| {
-            const reply = try std.fmt.allocPrint(arena, "HTTP/1.1 200 OK\r\nContent-Encoding: {s}\r\nContent-Length: {d}\r\n\r\n{s}", .{ spoil.encoding, bad.len, bad });
+            const reply = try arena.print("HTTP/1.1 200 OK\r\nContent-Encoding: {s}\r\nContent-Length: {d}\r\n\r\n{s}", .{ spoil.encoding, bad.len, bad });
             var server: ScriptedServer = try .start(io, &.{reply});
             defer server.deinit(io);
             var serving = try io.concurrent(ScriptedServer.run, .{ &server, io });
@@ -1932,7 +1932,7 @@ test "HttpTransport refuses a compressed body that does not match its trailer, b
     // Unspoiled, both decode, buffered and streamed.
     for ([_][2][]const u8{ .{ gzip, "gzip" }, .{ zlib, "deflate" } }) |good| {
         for ([_]bool{ false, true }) |streamed| {
-            const reply = try std.fmt.allocPrint(arena, "HTTP/1.1 200 OK\r\nContent-Encoding: {s}\r\nContent-Length: {d}\r\n\r\n{s}", .{ good[1], good[0].len, good[0] });
+            const reply = try arena.print("HTTP/1.1 200 OK\r\nContent-Encoding: {s}\r\nContent-Length: {d}\r\n\r\n{s}", .{ good[1], good[0].len, good[0] });
             var server: ScriptedServer = try .start(io, &.{reply});
             defer server.deinit(io);
             var serving = try io.concurrent(ScriptedServer.run, .{ &server, io });
@@ -1967,9 +1967,9 @@ test "HttpTransport refuses a compressed body with content after its stream, nev
         for ([_]bool{ false, true }) |chunked| {
             for ([_]bool{ false, true }) |streamed| {
                 const reply = if (chunked)
-                    try std.fmt.allocPrint(arena, "HTTP/1.1 200 OK\r\nContent-Encoding: {s}\r\nTransfer-Encoding: chunked\r\n\r\n{x}\r\n{s}\r\n0\r\n\r\n", .{ case[1], case[0].len, case[0] })
+                    try arena.print("HTTP/1.1 200 OK\r\nContent-Encoding: {s}\r\nTransfer-Encoding: chunked\r\n\r\n{x}\r\n{s}\r\n0\r\n\r\n", .{ case[1], case[0].len, case[0] })
                 else
-                    try std.fmt.allocPrint(arena, "HTTP/1.1 200 OK\r\nContent-Encoding: {s}\r\nContent-Length: {d}\r\n\r\n{s}", .{ case[1], case[0].len, case[0] });
+                    try arena.print("HTTP/1.1 200 OK\r\nContent-Encoding: {s}\r\nContent-Length: {d}\r\n\r\n{s}", .{ case[1], case[0].len, case[0] });
                 var server: ScriptedServer = try .start(io, &.{reply});
                 defer server.deinit(io);
                 var serving = try io.concurrent(ScriptedServer.run, .{ &server, io });
@@ -2139,7 +2139,7 @@ test "HttpTransport: a failed TLS handshake forgets the TLS clock" {
     // A fresh clock reading, so the request skips the CA bundle scan.
     ht.client.now = std.Io.Clock.real.now(io);
     var buf: [64]u8 = undefined;
-    const url = try std.fmt.bufPrint(&buf, "https://127.0.0.1:{d}/v1/x", .{server.port});
+    const url = try std.mem.print(&buf, "https://127.0.0.1:{d}/v1/x", .{server.port});
     // The server hangs up mid-handshake: a TLS failure, which is retried,
     // and which forgets the clock. On every platform since Zig 0.17.1:
     // 0.17.0 on Windows left the hang-up's status (STATUS_LOCAL_DISCONNECT)
@@ -2377,7 +2377,7 @@ test "HttpTransport maps a refused connection" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
     var buf: [64]u8 = undefined;
-    const url = try std.fmt.bufPrint(&buf, "http://127.0.0.1:{d}/v1/x", .{port});
+    const url = try std.mem.print(&buf, "http://127.0.0.1:{d}/v1/x", .{port});
     // Zig 0.16 on Windows reported this as error.Unexpected, which mapError
     // calls a dropped connection; Zig 0.17 maps it everywhere.
     try testing.expectError(error.ConnectionRefused, ht.transport().send(.{ .method = .GET, .url = url }, arena.allocator()));
@@ -2589,7 +2589,7 @@ test "sendStream sends segments back to back as one body" {
 
     const post = server.request(0);
     var length_line: [64]u8 = undefined;
-    try expectHeader(post, try std.fmt.bufPrint(&length_line, "content-length: {d}\r\n", .{framing.len + data.len + closing.len}));
+    try expectHeader(post, try std.mem.print(&length_line, "content-length: {d}\r\n", .{framing.len + data.len + closing.len}));
     try expectHeader(post, "content-type: multipart/related; boundary=b\r\n");
     try testing.expect(std.mem.endsWith(u8, post, "\r\n\r\n" ++ framing ++ data ++ closing));
 }
@@ -3028,7 +3028,7 @@ test "sendStream: the head is readable even when the body is cut short" {
     const port = closed.port;
     closed.deinit(io);
     var url_buf: [64]u8 = undefined;
-    const url = try std.fmt.bufPrint(&url_buf, "http://127.0.0.1:{d}/a", .{port});
+    const url = try std.mem.print(&url_buf, "http://127.0.0.1:{d}/a", .{port});
     _ = ht.transport().sendStream(.{
         .method = .GET,
         .url = url,
@@ -3069,7 +3069,7 @@ test "sendStream: a large body streams into an unbuffered writer" {
     const body_len = 300 * 1024;
     const reply = try gpa.alloc(u8, 64 + body_len);
     defer gpa.free(reply);
-    const head = try std.fmt.bufPrint(reply, "HTTP/1.1 200 OK\r\nContent-Length: {d}\r\n\r\n", .{body_len});
+    const head = try std.mem.print(reply, "HTTP/1.1 200 OK\r\nContent-Length: {d}\r\n\r\n", .{body_len});
     const payload = reply[head.len .. head.len + body_len];
     for (payload, 0..) |*b, i| b.* = @intCast(i % 251);
 

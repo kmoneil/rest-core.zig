@@ -349,7 +349,7 @@ fn stdCivil(buf: *[19]u8, seconds: u64) []const u8 {
     const year_day = epoch.getEpochDay().calculateYearDay();
     const month_day = year_day.calculateMonthDay();
     const day = epoch.getDaySeconds();
-    return std.fmt.bufPrint(buf, "{d:0>4}-{d:0>2}-{d:0>2}T{d:0>2}:{d:0>2}:{d:0>2}", .{
+    return std.mem.print(buf, "{d:0>4}-{d:0>2}-{d:0>2}T{d:0>2}:{d:0>2}:{d:0>2}", .{
         year_day.year,         month_day.month.numeric(), @as(u8, month_day.day_index) + 1,
         day.getHoursIntoDay(), day.getMinutesIntoHour(),  day.getSecondsIntoMinute(),
     }) catch unreachable;
