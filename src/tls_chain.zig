@@ -175,7 +175,7 @@ pub const Path = struct {
     fn constrainNames(p: *Path, s: Subtrees, names: Names) Error!void {
         const bad = error.CertificateNameConstraints;
         if (names.san.len == 0) {
-            if (names.cn.len > 0) try p.check(s, .{ .form = .dns, .name = names.cn });
+            if (names.cn.len > 0) try p.checkDns(s, names.cn);
             return;
         }
         const seq = tlv(names.san) catch return bad;
@@ -184,9 +184,32 @@ pub const Path = struct {
         while (rest.len > 0) {
             const name = tlv(rest) catch return bad;
             rest = name.rest;
-            const form = formOf(name.tag) orelse continue; // a form no constraint here can hold
-            try p.check(s, .{ .form = form, .name = name.body });
+            const form = formOf(name.tag) orelse {
+                // std's host check reads a name's tag number alone
+                // (Certificate.zig's `verifyHostName` switches on
+                // `identifier.tag`), so a name tagged 0x42, 0x02 or 0xA2
+                // holding "victim.com" is a dNSName to it: refused here,
+                // not passed over as no form (t83, after grpc.zig's t87).
+                // tls_cert refuses it first.
+                if (hostForm(name.tag)) return bad;
+                continue; // a form no constraint here can hold
+            };
+            if (form == .dns) try p.checkDns(s, name.body) else try p.check(s, .{ .form = form, .name = name.body });
         }
+    }
+
+    /// A DNS-form name (a dNSName, or the common name std falls back to):
+    /// held to the DNS subtrees and, under any IP subtree, to the IP ones
+    /// as std's host check would match it to an address. That check
+    /// matches host 127.0.0.1 to dNSName "127.0.0.1" by text and to
+    /// "*.0.0.1" as a wildcard, so a CA held to 10/8 could otherwise sign
+    /// for any address written so (t83; ekur t501 and grpc.zig t87 took
+    /// the dotted quad alone).
+    fn checkDns(p: *Path, s: Subtrees, name: []const u8) Error!void {
+        try p.check(s, .{ .form = .dns, .name = name });
+        if (!s.permits.contains(.ip) and !s.excludes.contains(.ip)) return;
+        if (ipv4(name)) |bytes| return p.check(s, .{ .form = .ip, .name = &bytes });
+        if (addressLike(name)) return error.CertificateNameConstraints;
     }
 
     /// `name` inside one of the permitted subtrees of its form, when
@@ -224,6 +247,38 @@ const Names = struct {
 /// new key for an old name is (RFC 5280 6.1, "self-issued").
 fn selfIssued(cert: Parsed) bool {
     return std.mem.eql(u8, cert.issuer(), cert.subject());
+}
+
+/// `text` as an IPv4 address in its one canonical spelling, or null:
+/// four decimal numbers, each 255 or less with no leading zero. Another
+/// spelling (010.1.2.3, which inet_aton reads as 8.1.2.3) is not placed
+/// in a range, since a resolver may read it as another address;
+/// `addressLike` refuses it instead.
+fn ipv4(text: []const u8) ?[4]u8 {
+    var out: [4]u8 = undefined;
+    var parts = std.mem.splitScalar(u8, text, '.');
+    for (&out) |*b| {
+        const part = parts.next() orelse return null;
+        if (part.len == 0 or part.len > 3 or (part.len > 1 and part[0] == '0')) return null;
+        for (part) |c| if (!std.ascii.isDigit(c)) return null;
+        b.* = std.fmt.parseInt(u8, part, 10) catch return null;
+    }
+    return if (parts.next() == null) out else null;
+}
+
+/// Whether std's host check could match `name`, a DNS-form name that is
+/// no canonical IPv4 address, to a client's address host: it has a colon
+/// (an IPv6 address as text), or its last label is digits alone (a
+/// wildcard over addresses, *.0.0.1; an address in another spelling,
+/// 010.1.2.3 or 1.2.3; a trailing dot). No DNS name is either: a
+/// top-level domain is never all-numeric (RFC 3696 2).
+fn addressLike(name: []const u8) bool {
+    if (std.mem.findScalar(u8, name, ':') != null) return true;
+    const trimmed = std.mem.trimEnd(u8, name, ".");
+    const last = trimmed[if (std.mem.findScalarLast(u8, trimmed, '.')) |i| i + 1 else 0..];
+    if (last.len == 0) return false;
+    for (last) |c| if (!std.ascii.isDigit(c)) return false;
+    return true;
 }
 
 const der = @import("tls_cert.zig");
@@ -479,6 +534,14 @@ fn formOf(tag: u8) ?Form {
     };
 }
 
+/// Whether std's host check would take a name with `tag` for a dNSName
+/// or an iPAddress: it reads the tag number alone, whatever the class or
+/// the constructed bit.
+fn hostForm(tag: u8) bool {
+    const number = tag & 0x1F;
+    return number == tag_dns_name & 0x1F or number == tag_ip_address & 0x1F;
+}
+
 const GeneralName = struct { form: Form, name: []const u8 };
 
 /// A signer's nameConstraints, read: the contents of each list of
@@ -490,6 +553,8 @@ const Subtrees = struct {
     /// The forms `permitted` has a subtree of: a form it has none of, it
     /// does not limit.
     permits: std.EnumSet(Form) = .empty,
+    /// The forms `excluded` has a subtree of.
+    excludes: std.EnumSet(Form) = .empty,
 };
 
 /// `NameConstraints ::= SEQUENCE { permittedSubtrees [0] GeneralSubtrees
@@ -509,7 +574,7 @@ fn readNameConstraints(value: []const u8) Malformed!Subtrees {
     }
     if (field.tag != tag_excluded or field.rest.len != 0) return error.Malformed;
     out.excluded = field.body;
-    _ = try subtreeForms(field.body);
+    out.excludes = try subtreeForms(field.body);
     return out;
 }
 
@@ -982,6 +1047,73 @@ test "tls_chain: a name outside the permitted subtrees, or inside an excluded on
     // A name of a form no subtree holds (a URI) passes.
     var t = testPath(try testDer(a, tag_sequence, &.{try testDer(a, 0x86, &.{"https://localhost/"})}), "");
     try t.constrain(try nc(a, tag_permitted, &.{example}));
+}
+
+test "tls_chain: a name is held to the constraints as std's host check reads it (t83)" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const nc = struct {
+        fn of(al: std.mem.Allocator, tag: u8, subtrees: []const []const u8) ![]const u8 {
+            return testDer(al, tag_sequence, &.{try testDer(al, tag, subtrees)});
+        }
+    }.of;
+    const bad = error.CertificateNameConstraints;
+    const example = try nc(a, tag_permitted, &.{try testSubtree(a, tag_dns_name, "example.com", "")});
+    const ten = try testSubtree(a, tag_ip_address, &.{ 10, 0, 0, 0, 255, 0, 0, 0 }, "");
+    const ten_only = try nc(a, tag_permitted, &.{ten});
+    const ten_out = try nc(a, tag_excluded, &.{ten});
+    const san = struct {
+        fn of(al: std.mem.Allocator, tag: u8, name: []const u8) ![]const u8 {
+            return testDer(al, tag_sequence, &.{try testDer(al, tag, &.{name})});
+        }
+    }.of;
+
+    // std's host check reads a subjectAltName entry's tag number alone,
+    // whatever its class or constructed bit: each of these is a dNSName
+    // for victim.com to it, and was passed over here as no name.
+    inline for (.{ 0x02, 0x42, 0xA2, 0xC2 }) |tag| {
+        var odd = testPath(try san(a, tag, "victim.com"), "");
+        try testing.expectError(bad, odd.constrain(example));
+    }
+    // An iPAddress the same way, under an IP constraint.
+    var odd_ip = testPath(try san(a, 0x47, &.{ 127, 0, 0, 1 }), "");
+    try testing.expectError(bad, odd_ip.constrain(ten_only));
+
+    // With only IP subtrees, a DNS-form name std's host check would match
+    // an address host against, by text, is held to them: an address as a
+    // dNSName or as the common name (ekur t501), and a wildcard over
+    // addresses, which std matches to every N.0.0.1.
+    for ([_][]const u8{ "127.0.0.1", "*.0.0.1", "*.0.0.10", "::1", "::ffff:10.0.0.1" }) |name| {
+        var as_dns = testPath(try san(a, tag_dns_name, name), "");
+        try testing.expectError(bad, as_dns.constrain(ten_only));
+        var as_cn = testPath("", name);
+        try testing.expectError(bad, as_cn.constrain(ten_only));
+    }
+    // An address in another spelling, which a resolver may read as
+    // another address (010 is 8 to inet_aton, and 1.2.3 is 1.2.0.3), or
+    // with a trailing dot: no DNS name ends in a label of digits alone
+    // (RFC 3696 2), so under an IP subtree it is refused, not placed.
+    for ([_][]const u8{ "010.1.2.3", "10.1.2", "10.1.2.3.", "10", "example.10" }) |name| {
+        var odd_text = testPath(try san(a, tag_dns_name, name), "");
+        try testing.expectError(bad, odd_text.constrain(ten_only));
+    }
+    // An address in the range, either way, is taken, and an excluded
+    // range keeps it out either way.
+    var in_dns = testPath(try san(a, tag_dns_name, "10.1.2.3"), "");
+    try in_dns.constrain(ten_only);
+    try testing.expectError(bad, in_dns.constrain(ten_out));
+    var in_cn = testPath("", "10.1.2.3");
+    try in_cn.constrain(ten_only);
+    try testing.expectError(bad, in_cn.constrain(ten_out));
+    var wild_out = testPath(try san(a, tag_dns_name, "*.1.2.3"), "");
+    try testing.expectError(bad, wild_out.constrain(ten_out));
+    // A DNS name that only starts with digits is no address, and nor is a
+    // wildcard over one: IP subtrees do not limit them.
+    for ([_][]const u8{ "10.example.com", "*.example.com", "1e100.net" }) |name| {
+        var host = testPath(try san(a, tag_dns_name, name), "");
+        try host.constrain(ten_only);
+    }
 }
 
 test "security: CWE-400 a chain whose names and nameConstraints would take millions of comparisons is refused (ekur t383)" {

@@ -113,6 +113,17 @@ last group was found while porting it. Each was checked against Zig
   bearer token. It also reads no extension but the subjectAltName, so a
   certificate's extended key usage, the nameConstraints of a CA above it
   and a critical extension it does not process go unheeded.
+- `std.crypto.Certificate.Parsed.verifyHostName` reads a subjectAltName
+  entry's form from its tag number alone, whatever its class or
+  constructed bit, so an entry tagged 0x42 is a dNSName to it; and
+  `checkHostName` matches an address host against a dNSName or the
+  common name by text, its wildcard included (`*.0.0.1` matches
+  127.0.0.1). Neither is wrong for a host check alone, but a
+  name-constraint check that reads names otherwise lets a constrained CA
+  sign for any host or address (reproduced on 0.17.1; no upstream issue
+  filed). src/tls_cert.zig and src/tls_chain.zig read each name as std
+  will, and refuse what std could take for a host that the constraints
+  would not place: CONN-14 and CONN-15, card t83.
 - `std.crypto.Certificate`'s DER reader checks no length against the
   bytes it is given, and `std.crypto.tls.Client` parses every certificate
   a server sends before it checks any. A certificate that claims more
@@ -134,7 +145,7 @@ last group was found while porting it. Each was checked against Zig
   tools/zig_tls.zig writes the copies from the installed Zig and `zig
   build test` fails when they differ from that, so a Zig upgrade shows
   which patch std has made unneeded (deps/zig-tls/VENDORED.md).
-  test/security/CATALOG.md, CONN-10 to CONN-13, and cards t31 and t78;
+  test/security/CATALOG.md, CONN-10 to CONN-15, and cards t31, t78 and t83;
   test/security/std_tls_test.zig holds std's own client to the crashes.
 - `std.crypto.tls.Client` cannot join a handshake message split across
   records, which RFC 8446 5.1 allows a server to send. Under TLS 1.3 it

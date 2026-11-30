@@ -20,7 +20,13 @@ and t383):
   std's look in the root bundle, with `Path.issued`: no critical extension
   the client does not process, serverAuth in any extended key usage, and
   the nameConstraints of each CA and of the root over every name below
-  them. std reads no extension but the subjectAltName.
+  them. std reads no extension but the subjectAltName. A name is held to
+  them as std's host check will read it (CONN-14, CONN-15; t83): by its
+  tag number, so a subjectAltName entry tagged other than a
+  context-specific dNSName or iPAddress, which std would still take for
+  one, is refused; and, under an IP subtree, a DNS name or common name
+  std could match to an address (127.0.0.1, `*.0.0.1`) is held to the IP
+  subtrees too.
 - **A server's bytes cannot crash it** (CONN-11, CONN-12). std's
   certificate parser trusts every DER length, and the client runs it on
   each certificate a server sends before anything is trusted, so four

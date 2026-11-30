@@ -34,6 +34,10 @@ leaf is for `localhost` unless the row says otherwise.
 | nc-ok-leaf, nc-ok | `nc-ok` is held to localhost | takes it |
 | nc-excl-leaf, nc-excl | `nc-excl` excludes localhost | refuses: CertificateNameConstraints |
 | nc-ip-leaf, nc-ip | for IP 127.0.0.1 (host 127.0.0.1); `nc-ip` is held to 10.0.0.0/8 | refuses: CertificateNameConstraints |
+| nc-ipdns-leaf, nc-ip | dNSName 127.0.0.1 (host 127.0.0.1), which std's host check matches by text | refuses: CertificateNameConstraints |
+| nc-ipwild-leaf, nc-ip | dNSName \*.0.0.1 (host 127.0.0.1), which std's host check matches as a wildcard | refuses: CertificateNameConstraints |
+| nc-ipcn-leaf, nc-ip | no subjectAltName, so its common name, 127.0.0.1, is the name std's host check takes (host 127.0.0.1) | refuses: CertificateNameConstraints |
+| nc-tag-leaf, nc-dns | its one subjectAltName entry is tagged 0x42 (application class, number 2) and holds localhost: a dNSName to std's host check, which reads the tag number alone | refuses: CertificateFieldHasInvalidLength (OpenSSL cannot read it) |
 | nc-email-leaf, nc-email | `nc-email` is held to email addresses, a form ekur does not check | refuses: CertificateNameConstraints (OpenSSL takes it) |
 | client-leaf | extendedKeyUsage clientAuth alone | refuses: CertificateExtKeyUsage |
 | any-leaf | extendedKeyUsage anyExtendedKeyUsage alone | refuses: CertificateExtKeyUsage |
@@ -52,7 +56,10 @@ leaf is for `localhost` unless the row says otherwise.
 
 `openssl verify -CAfile <its root>.pem -untrusted <the rest> -purpose
 sslserver -verify_hostname <host> <leaf>` (`-verify_ip` for
-127.0.0.1) agrees with each row but two: OpenSSL checks email
-constraints and policies, which ekur refuses rather than pass over, and
-for nc-cn-leaf it says hostname mismatch, since it does not fall back to
-the common name as std does.
+127.0.0.1) agrees with each row but these: OpenSSL checks email
+constraints and policies, which ekur refuses rather than pass over; for
+nc-cn-leaf it says hostname mismatch, since it does not fall back to the
+common name as std does; for nc-ipdns-leaf, nc-ipwild-leaf and
+nc-ipcn-leaf it says IP address mismatch, since it matches an address
+only against an iPAddress; and nc-tag-leaf it cannot read at all
+("invalid certificate").

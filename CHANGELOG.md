@@ -13,6 +13,18 @@ Until 1.0, minor versions may break the API; each entry says how.
   so "a cancel while it lingers ends the run" failed now and then in CI.
   A test that expected `WriteFailed`, `ReadFailed` or no error from a
   canceled run gets `Canceled` now.
+- Security: a CA held by nameConstraints could still sign for a host
+  outside them in two ways, both taken by the transport's TLS client
+  (CONN-14, CONN-15). A subjectAltName entry tagged in another class
+  (0x42 where a dNSName is 0x82) was no name to the constraint check and
+  a dNSName to std's host check, which reads the tag number alone; such
+  a certificate is refused now as malformed
+  (`CertificateFieldHasInvalidLength`). And a CA held to IP ranges could
+  sign for any address written as a DNS name or common name
+  (`127.0.0.1`, or the wildcard `*.0.0.1`), which std's host check
+  matches to an address by text; under an IP constraint such a name is
+  held to the IP ranges, or refused when std could read it as more than
+  one address.
 
 ## 0.6.0 (2026-11-13)
 

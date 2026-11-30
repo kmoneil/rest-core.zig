@@ -56,7 +56,9 @@ rest-core's transport does not use std's client as it is. It carries
 std's TLS and HTTP clients in deps/zig-tls, patched after ekur's: each signer in a
 chain is held to being a CA (CONN-10), each certificate is held to the
 limits it and the CAs above it state (extended key usage,
-nameConstraints, critical extensions: CONN-13), each certificate a
+nameConstraints, critical extensions: CONN-13), each name read as std's
+host check reads it, however it is tagged or spelled (CONN-14,
+CONN-15), each certificate a
 server sends is checked before std parses it (CONN-11), and an RSA
 signature is held to its key's length (CONN-12). `zig build test` fails
 when the copy is not exactly std's file plus those patches, so a Zig
