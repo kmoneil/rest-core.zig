@@ -192,12 +192,22 @@ fn extensions(outer: Tlv) Malformed!void {
 }
 
 /// subjectAltName's contents, `GeneralNames ::= SEQUENCE OF
-/// GeneralName`, which std reads name by name to check the host.
+/// GeneralName`, which std reads name by name to check the host. Each
+/// GeneralName is a context-specific tag (RFC 5280 4.2.1.6), and a
+/// dNSName [2] and an iPAddress [7] are primitive: std's host check
+/// reads the tag number alone, so a name tagged 0x42, 0x02 or 0xA2 would
+/// be a dNSName to it and none to the name constraints (t83, after
+/// grpc.zig's t87).
 fn generalNames(san: []const u8) Malformed!void {
     const names = try tlv(san);
     if (names.tag != tag_sequence or names.rest.len != 0) return error.Malformed;
     var each: Elements = .of(names.body);
-    _ = try each.count();
+    while (each.rest.len > 0) {
+        const general = try each.next();
+        if (general.tag & 0xC0 != 0x80) return error.Malformed;
+        const number = general.tag & 0x1F;
+        if ((number == 2 or number == 7) and general.tag & 0x20 != 0) return error.Malformed;
+    }
 }
 
 /// `RSAPublicKey ::= SEQUENCE { modulus INTEGER, publicExponent INTEGER
@@ -252,6 +262,19 @@ test "tls_cert: the elements std reads must be there and fit" {
     try generalNames(&.{ 0x30, 0x04, 0x82, 0x02, 'a', 'b' });
     try testing.expectError(error.Malformed, generalNames(&.{ 0x30, 0x04, 0x82, 0x05, 'a', 'b' }));
     try testing.expectError(error.Malformed, generalNames(&.{ 0x04, 0x04, 0x82, 0x02, 'a', 'b' }));
+    // A GeneralName std would read as a dNSName or an iPAddress by its tag
+    // number, but which is not one (t83): universal, application or
+    // private class, or constructed.
+    for ([_]u8{ 0x02, 0x42, 0xC2, 0xA2, 0x07, 0x47, 0xA7 }) |tag| {
+        try testing.expectError(error.Malformed, generalNames(&.{ 0x30, 0x04, tag, 0x02, 'a', 'b' }));
+    }
+    // The bad one after a good one is found too.
+    try testing.expectError(error.Malformed, generalNames(&.{ 0x30, 0x08, 0x82, 0x02, 'a', 'b', 0x42, 0x02, 'a', 'b' }));
+    // otherName [0] and directoryName [4] are constructed, as they must
+    // be, and a URI [6] primitive.
+    try generalNames(&.{ 0x30, 0x04, 0xA0, 0x02, 0x05, 0x00 });
+    try generalNames(&.{ 0x30, 0x04, 0xA4, 0x02, 0x30, 0x00 });
+    try generalNames(&.{ 0x30, 0x04, 0x86, 0x02, 'a', 'b' });
     try rsaKey(&.{ 0x30, 0x06, 0x02, 0x01, 0x05, 0x02, 0x01, 0x03 });
     try testing.expectError(error.Malformed, rsaKey(&.{ 0x30, 0x03, 0x02, 0x01, 0x05 }));
     try testing.expectError(error.Malformed, rsaKey(&.{ 0x30, 0x06, 0x02, 0x7F, 0x05, 0x02, 0x01, 0x03 }));

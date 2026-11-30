@@ -199,6 +199,25 @@ test "security: CWE-295 a CA that nameConstraints hold to other names signs noth
     try testing.expectError(trusted, handshake(&.{ der("nc-ok-leaf"), der("nc-ok") }));
 }
 
+test "security: CWE-295 a subjectAltName entry std reads as a dNSName by its tag number alone is refused" {
+    // Held to example.com, `nc-dns` signed an entry tagged 0x42 holding
+    // localhost. std's host check reads the tag number alone, so to it
+    // this is a dNSName for localhost; a constraint check that read the
+    // whole tag byte passed it over as no name at all (t83).
+    try testing.expectError(error.CertificateFieldHasInvalidLength, handshake(&.{ der("nc-tag-leaf"), der("nc-dns") }));
+}
+
+test "security: CWE-295 an address written as a DNS name or common name is held to a CA's IP constraints" {
+    // Held to 10.0.0.0/8, `nc-ip` signed for 127.0.0.1 written as a
+    // dNSName, as the wildcard *.0.0.1, and as the common name with no
+    // subjectAltName. std's host check matches host 127.0.0.1 against
+    // each by text (t83; ekur t501).
+    const refused = error.CertificateNameConstraints;
+    inline for (.{ "nc-ipdns-leaf", "nc-ipwild-leaf", "nc-ipcn-leaf" }) |leaf| {
+        try testing.expectError(refused, handshakeWith(.{ .chain = &.{ der(leaf), der("nc-ip") }, .host = "127.0.0.1" }));
+    }
+}
+
 test "security: CWE-295 nameConstraints of a form rest-core does not check refuse the chain" {
     // Email addresses: a limit the client does not read could be one that
     // keeps this certificate out, so it is not passed over.

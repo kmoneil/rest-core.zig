@@ -137,6 +137,22 @@ cert nc-ip root "ekur CA for net 10" "$ca
 nameConstraints=critical,permitted;IP:10.0.0.0/255.0.0.0"
 cert nc-ip-leaf nc-ip "127.0.0.1" "$host_only
 subjectAltName=IP:127.0.0.1"
+# The same address written as a DNS name, as a wildcard DNS name, and as
+# the common name with no subjectAltName: std's host check takes host
+# 127.0.0.1 for each, by text (t83; ekur t501).
+cert nc-ipdns-leaf nc-ip "127.0.0.1" "$host_only
+subjectAltName=DNS:127.0.0.1"
+cert nc-ipwild-leaf nc-ip "127.0.0.1" "$host_only
+subjectAltName=DNS:*.0.0.1"
+cert nc-ipcn-leaf nc-ip "127.0.0.1" "$host_only"
+# Held to example.com, it signed a subjectAltName entry tagged 0x42
+# (application class, number 2) holding localhost: std's host check reads
+# the tag number alone, so to it this is a dNSName (t83, grpc.zig t87).
+# GeneralNames ::= SEQUENCE { [APPLICATION 2] "localhost" }, written raw.
+# OpenSSL reads no such GeneralName and prints "no matching choice type"
+# and "invalid certificate" as it converts it; it writes it all the same.
+cert nc-tag-leaf nc-dns "localhost" "$host_only
+subjectAltName=DER:30:0B:42:09:6C:6F:63:61:6C:68:6F:73:74"
 # Held to email addresses, a form ekur does not check.
 cert nc-email root "ekur CA for mail at example.com" "$ca
 nameConstraints=critical,permitted;email:.example.com"
