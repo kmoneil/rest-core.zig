@@ -25,6 +25,12 @@ Until 1.0, minor versions may break the API; each entry says how.
   matches to an address by text; under an IP constraint such a name is
   held to the IP ranges, or refused when std could read it as more than
   one address.
+- Fixed: the transport's TLS client sends everything it holds when
+  flushed. std's flush dropped the last 1 to 44 bytes (58 under TLS 1.2)
+  of 16,602 to 16,645 held, with no error. rest-core's transport never
+  held that much with std.http.Client's default `write_buffer_size` of
+  1,024; a caller that raised `HttpTransport.client.write_buffer_size`
+  to 16,602 or more could send a request short.
 
 ## 0.6.0 (2026-11-13)
 

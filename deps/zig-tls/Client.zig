@@ -5,8 +5,9 @@
 //! root held to the limits it states (extended key usage,
 //! nameConstraints, critical extensions; CONN-13), each certificate a
 //! server sends checked before std parses it (src/tls_cert.zig;
-//! CONN-11), an RSA signature held to its key's length (CONN-12), and
-//! std imported as a package. After ekur's copy (its t380, t382, t383).
+//! CONN-11), an RSA signature held to its key's length (CONN-12), a
+//! flush that sends all the client holds (t82), and std imported as a
+//! package. After ekur's copy (its t380, t382, t383).
 //! `zig build zig-tls` writes it again. Zig's MIT license is LICENSE
 //! beside it.
 const builtin = @import("builtin");
@@ -1015,7 +1016,9 @@ fn flush(w: *Writer) Writer.Error!void {
     const ciphertext_buf = try output.writableSliceGreedy(min_buffer_len);
     const prepared = prepareCiphertextRecord(c, ciphertext_buf, w.buffered(), .application_data);
     output.advance(prepared.ciphertext_end);
-    w.end = 0;
+    // std empties its buffer here whatever was encrypted: what the output had no room for is still to send (t82).
+    _ = w.consume(prepared.cleartext_len);
+    if (w.end > 0) return flush(w);
 }
 
 /// Sends a `close_notify` alert, which is necessary for the server to

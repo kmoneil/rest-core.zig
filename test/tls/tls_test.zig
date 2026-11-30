@@ -104,6 +104,11 @@ const Server = struct {
         chain: ?[]const u8 = null,
         /// More of s_server's options.
         extra: []const []const u8 = &.{},
+        /// Serve files (`-HTTP`); or, false, write what one client sends
+        /// to received-PORT there (`-naccept 1`), for `received`. Then
+        /// its stdin is a pipe held open, since at the end of its input
+        /// s_server closes the connection.
+        http: bool = true,
     };
 
     fn start(io: Io, dir: Io.Dir, o: Options) !Server {
@@ -114,20 +119,44 @@ const Server = struct {
         var key: [32]u8 = undefined;
         var argv: std.ArrayList([]const u8) = .empty;
         defer argv.deinit(gpa);
-        try argv.appendSlice(gpa, &.{ "openssl", "s_server", "-accept", try std.mem.print(&port_text, "{d}", .{port}), "-cert", try fileName(&pem, o.cert, "pem"), "-key", try fileName(&key, o.cert, "key"), "-HTTP", "-quiet" });
+        try argv.appendSlice(gpa, &.{ "openssl", "s_server", "-accept", try std.mem.print(&port_text, "{d}", .{port}), "-cert", try fileName(&pem, o.cert, "pem"), "-key", try fileName(&key, o.cert, "key"), "-quiet" });
+        try argv.appendSlice(gpa, if (o.http) &.{"-HTTP"} else &.{ "-naccept", "1" });
         if (o.chain) |chain| try argv.appendSlice(gpa, &.{ "-cert_chain", chain });
         try argv.appendSlice(gpa, o.extra);
         var name: [32]u8 = undefined;
         const log = try dir.createFile(io, try logName(&name, port), .{});
         defer log.close(io);
+        var received_name: [32]u8 = undefined;
+        const out = if (o.http) null else try dir.createFile(io, try receivedName(&received_name, port), .{});
+        defer if (out) |f| f.close(io);
         const child = try std.process.spawn(io, .{
             .argv = argv.items,
             .cwd = .{ .dir = dir },
-            .stdin = .ignore,
-            .stdout = .ignore,
+            .stdin = if (o.http) .ignore else .pipe,
+            .stdout = if (out) |f| .{ .file = f } else .ignore,
             .stderr = .{ .file = log },
         });
         return .{ .child = child, .port = port };
+    }
+
+    fn receivedName(buf: []u8, port: u16) ![]const u8 {
+        return std.mem.print(buf, "received-{d}", .{port});
+    }
+
+    /// What the client sent a server started with `.http = false`, once
+    /// it holds `want` bytes or five seconds have passed; the server is
+    /// stopped then. s_server writes what it reads as it reads it, but
+    /// need not notice that a client has gone (on macOS it waits on in
+    /// `select`), so it is not waited for. Owned by the caller.
+    fn received(s: *Server, io: Io, dir: Io.Dir, want: usize) ![]u8 {
+        var name: [32]u8 = undefined;
+        const path = try receivedName(&name, s.port);
+        for (0..50) |_| {
+            if ((try dir.statFile(io, path, .{})).size >= want) break;
+            try io.sleep(.fromMilliseconds(100), .awake);
+        }
+        s.stop(io);
+        return dir.readFileAlloc(io, path, testing.allocator, .limited(1 << 20));
     }
 
     fn stop(s: *Server, io: Io) void {
@@ -229,6 +258,75 @@ fn handshakeOnce(io: Io, dir: Io.Dir, port: u16, now: Io.Timestamp) !void {
         .entropy = &entropy,
         .realtime_now = now,
     });
+}
+
+/// The lengths `sendFlushed` writes, each then flushed: a record's worth,
+/// and from there to all the client's buffer holds, around where a second
+/// record no longer fits in one buffer of ciphertext with the first
+/// (16,601 bytes held under TLS 1.3's 22 bytes a record, 16,587 under TLS
+/// 1.2's AES-GCM).
+const flush_lengths = [_]usize{ 1, 16_384, 16_385, 16_587, 16_588, 16_601, 16_602, 16_625, TlsClient.min_buffer_len - 1, TlsClient.min_buffer_len };
+
+/// What `sendFlushed` writes: `flush_lengths`, each of its own bytes.
+fn flushedBytes(gpa: std.mem.Allocator) ![]u8 {
+    var all: std.ArrayList(u8) = .empty;
+    errdefer all.deinit(gpa);
+    for (flush_lengths, 0..) |len, k| {
+        for (0..len) |i| try all.append(gpa, @truncate((i + 31 * k) % 251));
+    }
+    return all.toOwnedSlice(gpa);
+}
+
+/// Through the transport's TLS client to `server`, started with `.http =
+/// false`, as std.http.Client lays out its buffers: each of
+/// `flush_lengths` written whole into the client's buffer, then flushed.
+/// What the server received, owned by the caller: read before the
+/// connection closes, since the client never reads the session tickets a
+/// TLS 1.3 server sends, so its close resets the connection, and a reset
+/// may take with it what the server had yet to read.
+fn sendFlushed(io: Io, dir: Io.Dir, server: *Server, bytes: []const u8) ![]u8 {
+    const port = server.port;
+    const gpa = testing.allocator;
+    var bundle: std.crypto.Certificate.Bundle = .empty;
+    defer bundle.deinit(gpa);
+    try bundle.addCertsFromFilePath(gpa, io, Io.Clock.real.now(io), dir, "ca.pem");
+    var lock: Io.RwLock = .init;
+    const address: Io.net.IpAddress = .{ .ip4 = .loopback(port) };
+    var attempt: usize = 0;
+    const stream = while (true) : (attempt += 1) {
+        break address.connect(io, .{ .mode = .stream }) catch |err| {
+            // s_server takes a moment to listen.
+            if (err != error.ConnectionRefused or attempt >= 50) return err;
+            try io.sleep(.fromMilliseconds(100), .awake);
+            continue;
+        };
+    };
+    defer stream.close(io);
+    const len = TlsClient.min_buffer_len;
+    const bufs = try gpa.alloc(u8, 4 * len);
+    defer gpa.free(bufs);
+    var reader = stream.reader(io, bufs[0..len]);
+    var writer = stream.writer(io, bufs[len..][0..len]);
+    var entropy: [TlsClient.Options.entropy_len]u8 = undefined;
+    io.random(&entropy);
+    var client = try TlsClient.init(&reader.interface, &writer.interface, .{
+        .host = .{ .explicit = "localhost" },
+        .ca = .{ .bundle = .{ .gpa = gpa, .io = io, .lock = &lock, .bundle = &bundle } },
+        .read_buffer = bufs[2 * len ..][0..len],
+        .write_buffer = bufs[3 * len ..][0..len],
+        .entropy = &entropy,
+        .realtime_now = Io.Clock.real.now(io),
+    });
+    var rest = bytes;
+    for (flush_lengths) |n| {
+        // Whole into the client's buffer: no drain until the flush.
+        try client.writer.writeAll(rest[0..n]);
+        try testing.expectEqual(n, client.writer.end);
+        try client.writer.flush();
+        try writer.interface.flush();
+        rest = rest[n..];
+    }
+    return server.received(io, dir, bytes.len);
 }
 
 const ok_reply = "HTTP/1.0 200 OK\r\nContent-Length: 2\r\n\r\nok";
@@ -334,6 +432,29 @@ test "security: CWE-296 the transport refuses a certificate signed by one that i
     } else |err| if (err != error.TlsFailure) return failed(err, &server, io, tmp.dir);
     // Why, from the handshake itself: the signer is no CA.
     try testing.expectError(error.CertificateIssuerNotCa, handshake(io, tmp.dir, server.port, Io.Clock.real.now(io)));
+}
+
+test "tls: a flush sends everything the client holds, up to a whole buffer of it, under TLS 1.3 and 1.2 (t82)" {
+    // std's flush encrypts what one buffer of ciphertext has room for and
+    // empties its own buffer whatever was left: with more than a record
+    // held and nearly two, the second record's last bytes, up to 44 under
+    // TLS 1.3 and 58 under TLS 1.2, never left, and no error said so. A
+    // client holds that much when its buffer is a record, as grpc.zig's
+    // is, or std.http.Client's with `write_buffer_size` raised to one.
+    const io = testing.io;
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    try makeCertificates(io, tmp.dir);
+    const bytes = try flushedBytes(testing.allocator);
+    defer testing.allocator.free(bytes);
+    for ([_]struct { []const u8, []const u8 }{ .{ "server", "-tls1_3" }, .{ "rsa", "-tls1_2" } }) |case| {
+        var server: Server = try .start(io, tmp.dir, .{ .cert = case[0], .extra = &.{case[1]}, .http = false });
+        defer server.stop(io);
+        const got = sendFlushed(io, tmp.dir, &server, bytes) catch |err| return failed(err, &server, io, tmp.dir);
+        defer testing.allocator.free(got);
+        if (got.len != bytes.len) std.debug.print("{s}: the server got {d} bytes of {d}\n", .{ case[1], got.len, bytes.len });
+        try testing.expectEqualSlices(u8, bytes, got);
+    }
 }
 
 test "std's TLS client, the transport's too, cannot reach a server that splits its handshake into small records, or a TLS 1.2 one with an ECDSA key" {

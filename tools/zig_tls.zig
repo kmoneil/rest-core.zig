@@ -20,6 +20,13 @@
 //!     tls_chain; CONN-11), as std's DER reader trusts every length, and
 //!     an RSA signature held to its key's length before std copies it
 //!     into a buffer of that length (CONN-12; PR ziglang/zig#36695).
+//!   And a flush that sends all the client holds (t82, after grpc.zig's
+//!   t80). std's encrypts what one buffer of ciphertext has room for and
+//!   empties its own whatever was left: with more than a record held and
+//!   nearly two (16,602 to 16,645 bytes under TLS 1.3), the last bytes,
+//!   up to 44, never leave, and no error says so. Latent in the
+//!   transport, whose TLS client std.http.Client gives a buffer of
+//!   `write_buffer_size`, 1,024 bytes unless a caller raises it.
 //! - HttpClient.zig, std's http/Client.zig with Client.zig for its TLS
 //!   client. std.http.Client builds its TLS client itself, in a private
 //!   function, so the transport could not reach std's otherwise. The
@@ -59,6 +66,7 @@ const why_chain = "each signer in the chain checked to be a CA (src/tls_chain.zi
 const why_limits = "each certificate in the chain, the root included, held to the limits it states: extended key usage, nameConstraints, critical extensions (src/tls_chain.zig, CONN-13)";
 const why_parse = "a server's certificate checked before std parses it, whose DER reader trusts every length (src/tls_cert.zig, CONN-11)";
 const why_rsa = "an RSA signature held to its key's length before std copies it into a buffer of that length (CONN-12; PR ziglang/zig#36695)";
+const why_flush = "a flush that sends all the client holds: std's drops what one buffer of ciphertext has no room for (t82)";
 const why_http = "std's HTTP client on the patched TLS client, Client.zig beside it";
 const why_body = "std.http.BodyWriter typed for std's Request, which this copy's is not";
 
@@ -83,6 +91,13 @@ const tls_edits = [_]Edit{
         .line = "} || std.Io.Writer.Error || std.Io.Reader.ShortError || std.Io.Cancelable;",
         .replace = "} || tls_chain.Error || std.Io.Writer.Error || std.Io.Reader.ShortError || std.Io.Cancelable;",
         .why = why_chain,
+    },
+    .{
+        .line = "w.end = 0;",
+        .before = "// std empties its buffer here whatever was encrypted: what the output had no room for is still to send (t82).",
+        .replace = "_ = w.consume(prepared.cleartext_len);",
+        .after = "if (w.end > 0) return flush(w);",
+        .why = why_flush,
     },
 };
 
@@ -139,8 +154,9 @@ const tls_header =
     \\//! root held to the limits it states (extended key usage,
     \\//! nameConstraints, critical extensions; CONN-13), each certificate a
     \\//! server sends checked before std parses it (src/tls_cert.zig;
-    \\//! CONN-11), an RSA signature held to its key's length (CONN-12), and
-    \\//! std imported as a package. After ekur's copy (its t380, t382, t383).
+    \\//! CONN-11), an RSA signature held to its key's length (CONN-12), a
+    \\//! flush that sends all the client holds (t82), and std imported as a
+    \\//! package. After ekur's copy (its t380, t382, t383).
     \\//! `zig build zig-tls` writes it again. Zig's MIT license is LICENSE
     \\//! beside it.
     \\
