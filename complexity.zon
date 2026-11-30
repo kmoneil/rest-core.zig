@@ -6,7 +6,7 @@
 .{
     // The release the code is judged by: a gnarl that counts otherwise
     // refuses --check. CI installs this one.
-    .gnarl = "0.7.0",
+    .gnarl = "0.10.1",
     // std's TLS and HTTP clients, copied with a few lines patched and held
     // to std's file by tools/zig_tls.zig: std's code, not this repo's to
     // shape (t78).
