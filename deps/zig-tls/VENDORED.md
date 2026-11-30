@@ -37,6 +37,16 @@ and t383):
   signature whose length is not the key's before std copies it into a
   buffer of the key's length, which a fast build would overflow (PR
   ziglang/zig#36695, open).
+- **A flush sends all the client holds** (t82, after grpc.zig's t80).
+  std's flush encrypts what one buffer of ciphertext has room for, 16,645
+  bytes, and empties the client's buffer whatever was left: holding
+  16,602 to 16,645 bytes under TLS 1.3 (16,588 and up under TLS 1.2's
+  AES-GCM), the last 1 to 44 (58) never leave, with no error. The copy's
+  flush goes on until its buffer is empty. Through the transport it is
+  latent: std.http.Client gives the TLS client a buffer of
+  `write_buffer_size`, 1,024 bytes unless a caller raises it, so it
+  never holds enough; grpc.zig's HTTP/2 connection, whose buffer is a
+  record, lost bytes from large uploads. Not reported to Zig.
 
 `HttpClient.zig` is `std/http/Client.zig` with `Client.zig` for its TLS
 client. std.http.Client builds its TLS client itself, in a private

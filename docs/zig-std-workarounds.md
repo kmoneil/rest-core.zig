@@ -124,6 +124,16 @@ last group was found while porting it. Each was checked against Zig
   filed). src/tls_cert.zig and src/tls_chain.zig read each name as std
   will, and refuse what std could take for a host that the constraints
   would not place: CONN-14 and CONN-15, card t83.
+- `std.crypto.tls.Client`'s flush encrypts what one buffer of ciphertext
+  has room for and empties its own buffer whatever was left, so a client
+  holding 16,602 to 16,645 bytes under TLS 1.3 (16,588 and up under TLS
+  1.2) drops the last 1 to 44 (58) of them, silently; the peer reads on
+  with bytes missing. Found by grpc.zig (its t80); reproduced on 0.17.1
+  against `openssl s_server`; not reported upstream. std.http.Client
+  gives the TLS client a 1,024-byte buffer (`write_buffer_size`), so it
+  never holds that much unless a caller raises the size. The copy in
+  deps/zig-tls flushes until its buffer is empty (t82;
+  test/tls/tls_test.zig's "a flush sends everything the client holds").
 - `std.crypto.Certificate`'s DER reader checks no length against the
   bytes it is given, and `std.crypto.tls.Client` parses every certificate
   a server sends before it checks any. A certificate that claims more
