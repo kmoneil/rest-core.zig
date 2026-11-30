@@ -109,14 +109,14 @@ const Check = struct {
     /// Every relative link in `text`, the document at `path`, names a file
     /// or directory that exists.
     fn links(c: *Check, path: []const u8, text: []const u8) !void {
-        const base = std.fs.path.dirname(path) orelse ".";
+        const base = std.Io.Dir.path.dirname(path) orelse ".";
         var at: usize = 0;
         while (std.mem.findPos(u8, text, at, "](")) |i| {
             const start = i + 2;
             const end = std.mem.findScalarPos(u8, text, start, ')') orelse break;
             at = end;
             const file = linkedFile(text[start..end]) orelse continue;
-            const resolved = try std.fs.path.join(c.arena, &.{ base, file });
+            const resolved = try std.Io.Dir.path.join(c.arena, &.{ base, file });
             c.dir.access(c.io, resolved, .{}) catch c.problem("{s}: links to {s}, which does not exist", .{ path, text[start..end] });
         }
     }

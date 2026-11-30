@@ -34,7 +34,7 @@ pub fn build(b: *std.Build) void {
     // tools/test_runner.zig).
     const test_runner: std.Build.Step.Compile.TestRunner = .{ .path = b.path("tools/test_runner.zig"), .mode = .server };
 
-    const test_step = b.step("test", "Run the unit, property and fuzz-corpus tests, zig fmt --check, zigvet and gnarl");
+    const test_step = b.step("test", "Run the unit, property and fuzz-corpus tests, zig fmt --check, zigvet, gnarl and zigdep");
     // The same tests and nothing else beside them, for CI's optimized jobs.
     const unit_step = b.step("test-unit", "Run the unit, property and fuzz-corpus tests, and nothing else");
     test_step.dependOn(unit_step);
@@ -238,6 +238,20 @@ pub fn build(b: *std.Build) void {
     complexity.has_side_effects = true;
     b.step("complexity", "Fail a function newly over its complexity limit (gnarl, from the PATH)").dependOn(&complexity.step);
     test_step.dependOn(&complexity.step);
+
+    // zigdep (github.com/kmoneil/zigdep), also on the PATH: a use of a name
+    // the Zig building this has deprecated or removed fails the build, and
+    // says what to write instead. --zig-exe reads the std of the zig running
+    // the build, the one that compiles the code. Always run, as gnarl is:
+    // what zigdep reads is not among the step's inputs. It leaves out
+    // deps/zig-tls, std's own files, as zigvet does. zigdep has no Windows
+    // release yet (zigdep/t39), so test leaves it out there; the other
+    // runners catch what it would.
+    const zigdep = b.addSystemCommand(&.{ "zigdep", "build.zig", "src", "test", "tools", "examples", "--zig-exe", b.graph.zig_exe });
+    zigdep.setCwd(b.path("."));
+    zigdep.has_side_effects = true;
+    b.step("zigdep", "Fail on a use of a name Zig has deprecated or removed (zigdep, from the PATH; test runs it too, but on Windows)").dependOn(&zigdep.step);
+    if (b.graph.host.result.os.tag != .windows) test_step.dependOn(&zigdep.step);
 
     const fmt_paths: []const std.Build.LazyPath = &.{ b.path("build.zig"), b.path("build.zig.zon"), b.path("src"), b.path("test"), b.path("tools"), b.path("examples") };
     test_step.dependOn(&b.addFmt(.{ .paths = fmt_paths, .check = true }).step);

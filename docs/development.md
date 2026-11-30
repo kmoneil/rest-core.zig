@@ -5,7 +5,7 @@
 ## Build steps
 
 ```sh
-zig build test                          # unit, property and fuzz-corpus tests, zig fmt --check, lint and complexity
+zig build test                          # unit, property and fuzz-corpus tests, zig fmt --check, lint, complexity and zigdep
 zig build test --seed=0x1234            # the same, with other pseudo-random inputs
 zig build test-unit                     # the tests alone, compiling nothing else
 zig build test-release                  # the unit tests, the library built ReleaseSafe and ReleaseFast
@@ -15,6 +15,7 @@ zig build fmt                           # format the Zig
 zig build docs                          # the API reference, into zig-out/docs
 zig build lint                          # zigvet: code that compiles but is wrong
 zig build complexity                    # gnarl --check: complexity against complexity.baseline
+zig build zigdep                        # zigdep: a use of a name this Zig has deprecated or removed
 zig build security                      # the security suite, and its catalog checked against it
 zig build test-tls                      # TLS against openssl s_server: needs openssl, and a port to listen on
 zig build doc-examples                  # the docs' examples against examples/, and their links (-- --fix rewrites the copies)
@@ -22,8 +23,11 @@ zig build provenance                    # what each ported file's source changed
 zig build zig-tls                       # write deps/zig-tls from this Zig's std (`test` checks the copies)
 ```
 
-`lint` and `complexity` run programs from the PATH (CONTRIBUTING.md says
-how to install them). Both print nothing on a clean tree. gnarl reads
+`lint`, `complexity` and `zigdep` run programs from the PATH
+(CONTRIBUTING.md says how to install them). Each prints nothing on a clean
+tree. zigdep reads the std of the zig running the build, so what it calls
+deprecated moves with `minimum_zig_version`; it has no Windows release
+yet, so `test` leaves it out on a Windows host. gnarl reads
 `complexity.zon`, which names its classes and the gnarl release the code
 is judged by, and `complexity.baseline`, which holds the functions over a
 critical limit today at their numbers: two in `tools/test_runner.zig`,
@@ -41,13 +45,13 @@ rule gets a file there and a line in that list.
 
 `.github/workflows/ci.yml` runs, on every push to main and every pull
 request: `zig fmt --check` and the API docs; `zig build test` on Linux,
-macOS and Windows, which runs zigvet, gnarl, the security catalog and the
-docs check too; `zig build test-tls` on Linux, the TLS tests against
-`openssl s_server`, in Debug and in ReleaseFast; and `zig build
-test-release` on Linux, macOS and Windows. zigvet and gnarl
-come from `.github/actions/vet-tools`, each binary checked against a digest
-written there: zigvet's release is pinned in the action, gnarl's is
-`complexity.zon`'s `.gnarl`. To move to a new release, change the version,
+macOS and Windows, which runs zigvet, gnarl, zigdep (not on Windows), the
+security catalog and the docs check too; `zig build test-tls` on Linux,
+the TLS tests against `openssl s_server`, in Debug and in ReleaseFast; and
+`zig build test-release` on Linux, macOS and Windows. zigvet, gnarl and
+zigdep come from `.github/actions/vet-tools`, each binary checked against
+a digest written there: zigvet's and zigdep's releases are pinned in the
+action, gnarl's is `complexity.zon`'s `.gnarl`. To move to a new release, change the version,
 add its digests from that release's `SHA256SUMS`, and for gnarl run
 `gnarl --update-baseline .` with it. `zig build provenance` does not run in
 CI, since it needs the sibling checkouts.
@@ -176,4 +180,4 @@ std's TLS and HTTP clients with the patches that call those checks;
 installed Zig plus the patches, and on a Zig upgrade `zig build zig-tls`
 writes them again, or names the patch whose line std moved.
 deps/zig-tls/VENDORED.md says what each patch is for and when it can go.
-gnarl and zigvet leave deps/ alone: it is std's code.
+gnarl, zigvet and zigdep leave deps/ alone: it is std's code.

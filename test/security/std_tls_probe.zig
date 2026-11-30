@@ -71,7 +71,7 @@ pub fn main(init: std.process.Init) !u8 {
     const out = &stdout.interface;
     const c = case orelse {
         try out.writeAll("usage: std-tls-probe CASE, one of");
-        for (std.meta.fieldNames(Case)) |name| try out.print(" {s}", .{name});
+        for (@typeInfo(Case).@"enum".field_names) |name| try out.print(" {s}", .{name});
         try out.writeAll("\n");
         try out.flush();
         return 2;

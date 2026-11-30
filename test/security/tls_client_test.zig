@@ -494,12 +494,12 @@ fn mutateDer(d: *Draw, buf: []u8, bytes: []const u8) []u8 {
             0 => buf[at] = if (d.boolean()) d.pick(u8, der_bytes) else d.byte(),
             1 => buf[at] = if (d.boolean()) buf[at] +% d.atMost(1, 3) else buf[at] -% d.atMost(1, 3),
             2 => if (len < buf.len) {
-                std.mem.copyBackwards(u8, buf[at + 1 .. len + 1], buf[at..len]);
+                @memmove(buf[at + 1 .. len + 1], buf[at..len]);
                 buf[at] = d.pick(u8, der_bytes);
                 len += 1;
             },
             3 => {
-                std.mem.copyForwards(u8, buf[at .. len - 1], buf[at + 1 .. len]);
+                @memmove(buf[at .. len - 1], buf[at + 1 .. len]);
                 len -= 1;
             },
             else => len = at,
@@ -564,7 +564,7 @@ const FlightServer = struct {
     }
 
     fn url(s: *const FlightServer, buf: []u8, host: []const u8) []const u8 {
-        return std.fmt.bufPrint(buf, "https://{s}:{d}/", .{ host, s.server.socket.address.getPort() }) catch unreachable;
+        return std.mem.print(buf, "https://{s}:{d}/", .{ host, s.server.socket.address.getPort() }) catch unreachable;
     }
 };
 

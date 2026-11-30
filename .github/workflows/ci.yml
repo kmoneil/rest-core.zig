@@ -19,8 +19,8 @@ concurrency:
 # renaming one means updating the branch protection in the same change.
 #
 # setup-zig is given no version: it installs build.zig.zon's
-# minimum_zig_version, so the pin lives in one place. zigvet and gnarl are
-# released binaries, not packages, each pinned by digest in
+# minimum_zig_version, so the pin lives in one place. zigvet, gnarl and
+# zigdep are released binaries, not packages, each pinned by digest in
 # .github/actions/vet-tools; gnarl's release is complexity.zon's `.gnarl`.
 jobs:
   check:
@@ -36,9 +36,10 @@ jobs:
         run: zig build docs
 
   # The unit, property and fuzz-corpus tests, the security suite and its
-  # catalog, the examples and the docs check, zigvet and gnarl: all of
-  # `zig build test`, on every platform. The transport's tests run real
-  # sockets on loopback.
+  # catalog, the examples and the docs check, zigvet, gnarl and zigdep: all
+  # of `zig build test`, on every platform (zigdep but on Windows, which it
+  # has no release for yet). The transport's tests run real sockets on
+  # loopback.
   test:
     name: test (${{ matrix.os }})
     strategy:

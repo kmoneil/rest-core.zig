@@ -1,4 +1,4 @@
-// Ported from gcp.zig tools/test_runner.zig at eae944c; carried unchanged below this line. gcp.zig has built on this copy since its 5aa9ba8.
+// Ported from gcp.zig tools/test_runner.zig at 0500ab4; carried unchanged below this line. gcp.zig has built on this copy since its 5aa9ba8.
 // Copied from Zig (https://github.com/ziglang/zig), lib/compiler/test_runner.zig,
 // under the following license:
 //
@@ -104,7 +104,7 @@ const need_simple = switch (builtin.zig_backend) {
 pub fn main(init: std.process.Init.Minimal) void {
     @disableInstrumentation();
 
-    if (builtin.cpu.arch.isSpirV()) {
+    if (builtin.target.cpu.arch.isSpirv()) {
         // SPIR-V needs an special test-runner
         return;
     }

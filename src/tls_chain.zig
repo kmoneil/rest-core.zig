@@ -320,7 +320,7 @@ fn knownIndex(oid: []const u8) ?usize {
 fn readExtensions(cert: Parsed) Malformed!Extensions {
     var out: Extensions = .{};
     var list = (try extensionList(cert)) orelse return out;
-    var seen: std.bit_set.IntegerBitSet(known.len) = .empty;
+    var seen: std.bit_set.Integer(known.len) = .empty;
     while (list.len > 0) {
         const ext = try nextExtension(&list);
         const i = knownIndex(ext.oid) orelse {
@@ -994,8 +994,8 @@ test "security: CWE-400 a chain whose names and nameConstraints would take milli
     var names: std.ArrayList(u8) = .empty;
     var subtrees: std.ArrayList(u8) = .empty;
     for (0..300) |i| {
-        try names.appendSlice(a, try testDer(a, tag_dns_name, &.{try std.fmt.allocPrint(a, "n{d}.example.com", .{i})}));
-        try subtrees.appendSlice(a, try testSubtree(a, tag_dns_name, try std.fmt.allocPrint(a, "s{d}.example.org", .{i}), ""));
+        try names.appendSlice(a, try testDer(a, tag_dns_name, &.{try a.print("n{d}.example.com", .{i})}));
+        try subtrees.appendSlice(a, try testSubtree(a, tag_dns_name, try a.print("s{d}.example.org", .{i}), ""));
     }
     const nc = try testDer(a, tag_sequence, &.{try testDer(a, tag_excluded, &.{subtrees.items})});
     var p = testPath(try testDer(a, tag_sequence, &.{names.items}), "");
@@ -1003,9 +1003,9 @@ test "security: CWE-400 a chain whose names and nameConstraints would take milli
     try testing.expectEqual(max_comparisons + 1, p.comparisons);
     // 200 by 200 is 40,000: checked in full, and nothing in it is refused.
     var few: std.ArrayList(u8) = .empty;
-    for (0..200) |i| try few.appendSlice(a, try testDer(a, tag_dns_name, &.{try std.fmt.allocPrint(a, "n{d}.example.com", .{i})}));
+    for (0..200) |i| try few.appendSlice(a, try testDer(a, tag_dns_name, &.{try a.print("n{d}.example.com", .{i})}));
     var q = testPath(try testDer(a, tag_sequence, &.{few.items}), "");
     var some: std.ArrayList(u8) = .empty;
-    for (0..200) |i| try some.appendSlice(a, try testSubtree(a, tag_dns_name, try std.fmt.allocPrint(a, "s{d}.example.org", .{i}), ""));
+    for (0..200) |i| try some.appendSlice(a, try testSubtree(a, tag_dns_name, try a.print("s{d}.example.org", .{i}), ""));
     try q.constrain(try testDer(a, tag_sequence, &.{try testDer(a, tag_excluded, &.{some.items})}));
 }
